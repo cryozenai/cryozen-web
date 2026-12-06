@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   const caller = await authenticate(request, RESOURCES[0]);
   if (caller instanceof Response) return caller;
   const params = new URL(request.url).searchParams;
-  const query = (params.get("q") ?? params.get("query") ?? "").trim();
+  const query = (params.get("q") ?? "").trim();
   if (query === "") return markdown(`# Search ${site.domain}\n\nNo query given. ${usage}\n`, 400);
   const limitParam = params.get("limit");
   const limit = limitParam === null ? SEARCH_LIMIT_DEFAULT : Number(limitParam);

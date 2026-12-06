@@ -98,7 +98,7 @@ Send \`Authorization: Bearer <access_token>\`. When it expires, repeat Step 5 wi
 MCP clients and other OAuth 2.1 clients use the standard flow instead of Steps 3 to 5:
 
 1. Register (RFC 7591): \`POST ${u(OAUTH_PATHS.register)}\` with \`{"redirect_uris": [...], "client_name": "..."}\`. Public clients only (\`token_endpoint_auth_method: "none"\`); redirect URIs must be https, http on a loopback host, or a private-use scheme.
-2. Authorize: \`GET ${u(OAUTH_PATHS.authorize)}\` with \`response_type=code\`, \`client_id\`, \`redirect_uri\`, \`code_challenge\` and \`code_challenge_method=S256\` (required), \`state\`, and optionally \`scope=${SCOPE}\` and \`resource\`. The person is shown which application is asking and where they will be sent, then continues. The redirect carries \`code\`, \`state\` and \`iss\` (RFC 9207).
+2. Authorize: \`GET ${u(OAUTH_PATHS.authorize)}\` with \`response_type=code\`, \`client_id\`, \`redirect_uri\`, \`code_challenge\` and \`code_challenge_method=S256\` (required), \`state\`, and optionally \`scope=${SCOPE}\` and \`resource\`. The person is shown which application is asking and where they will be sent, then continues. The redirect carries \`code\`, \`state\` and \`iss\` (RFC 9207). An invalid request is shown to the person with a link back to the redirect URI carrying \`error\`, \`error_description\`, \`state\` and \`iss\`; nothing redirects without their click.
 3. Token: \`POST ${u(OAUTH_PATHS.token)}\` with \`grant_type=authorization_code\`, \`code\`, \`client_id\`, \`redirect_uri\` and \`code_verifier\`.
 
 ## Errors

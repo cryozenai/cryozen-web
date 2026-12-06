@@ -181,7 +181,7 @@ Everything an AI agent reads here is generated from the same data the pages rend
 
 - **Markdown**: `/llms.txt`, `/llms-full.txt`, and a Markdown twin of each content page at its URL plus `.md`, or at the page URL with `Accept: text/markdown` (`lib/agents.ts`).
 - **MCP server**: `/mcp` answers Streamable HTTP statelessly, with four read-only tools: `search`, `fetch`, `list_pages`, and `get_downloads` (`lib/mcp.ts`).
-  It is the site's only dynamic route; `outputFileTracingIncludes` in `next.config.ts` ships `content/docs` with it, because `lib/docs` builds those paths at runtime.
+  It is dynamic, like `/a2a`, search, the JWKS, `/oauth/*` and `/agent/identity`; `outputFileTracingIncludes` in `next.config.ts` ships `content/docs` with it, `/a2a` and search, because `lib/docs` builds those paths at runtime.
   Bump `MCP_SERVER_VERSION` when a tool is added, removed, or changes shape.
 - **Server card**: `/mcp/server-card` (SEP-2127) and the same document at `/.well-known/mcp/server-card.json`, the earlier draft's path, which carries that draft's `serverInfo`, `transport`, and `capabilities` fields too.
 - **WebMCP**: `/webmcp.js`, a deferred script on every page (`lib/webmcp-script.ts`), registers the same tools, plus `open_page`, with `document.modelContext` before `DOMContentLoaded`; the four site tools call `/mcp`, so both surfaces give the same answers.
@@ -195,7 +195,7 @@ Everything an AI agent reads here is generated from the same data the pages rend
   It is stateless, everything an ES256 JWT signed with `OAUTH_SIGNING_JWK`: nothing is revocable (so no revocation endpoint is advertised), an authorization code is not single-use within its five minutes, and rotating the key makes every client register again.
 - **Poppy**: `/.well-known/poppy.json` declares the organization only.
 - **Agent skills**: `/.well-known/agent-skills/index.json` lists each `SKILL.md` with the SHA-256 of the exact bytes served (`lib/agent-skills.ts`).
-- **AI Catalog**: `/.well-known/ai-catalog.json` lists the MCP server and every skill (`lib/ai-catalog.ts`); pages link it from `<head>` and their `Link` header.
+- **AI Catalog**: `/.well-known/ai-catalog.json` lists the MCP server, the A2A agent and every skill (`lib/ai-catalog.ts`); pages link it from `<head>` and their `Link` header.
   Entry identifiers are `urn:air:cryozen.ai:<namespace>:<name>`; registries key on them, so never rename one.
 
 DNS-AID records (`_index`, `_mcp` and `_a2a` under `_agents.cryozen.ai`) and DNSSEC live in the Cloudflare zone; `scripts/dns-aid.mjs` holds them as code.
