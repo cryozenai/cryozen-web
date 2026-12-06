@@ -244,3 +244,69 @@ export function markdownResponse(body: string, canonicalPath: string | null, sta
 export function textResponse(body: string): Response {
   return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": CACHE } });
 }
+
+/* --------------------------- discovery documents ------------------------- */
+
+export const API_CATALOG_PATH = "/.well-known/api-catalog";
+export const AUTH_MD_PATH = "/auth.md";
+
+/**
+ * RFC 9727 API catalog. cryozen.ai itself serves documents, not an API: its
+ * one interface is the pages and their Markdown twins. The CryoZen HTTP API
+ * runs on each person's own instance at an address only they know, so it is
+ * described (service-doc) rather than given an anchor here.
+ */
+export function apiCatalog() {
+  const llms = { href: abs("/llms.txt"), type: "text/markdown" };
+  return {
+    linkset: [
+      {
+        anchor: abs("/"),
+        "service-desc": [{ href: abs("/sitemap.xml"), type: "application/xml" }],
+        "service-doc": [llms, { href: abs(AUTH_MD_PATH), type: "text/markdown" }],
+      },
+      {
+        // Every /api/v1 endpoint of a self-hosted instance, documented here.
+        anchor: abs("/docs/reference/api"),
+        "service-desc": [{ href: abs(markdownPath("/docs/reference/api")), type: "text/markdown" }],
+        "service-doc": [{ href: abs(markdownPath("/docs/guides/api-access")), type: "text/markdown" }],
+      },
+    ],
+  };
+}
+
+export function authMd(): string {
+  return `# ${site.name} auth.md
+
+## This website
+
+No authentication is needed to read ${site.url}. It has no accounts, logins or API keys; every page and its Markdown version (page URL plus \`.md\`) is public and read-only. Content Signals: \`${CONTENT_SIGNAL}\`.
+
+- Reading guide: ${abs("/llms.txt")}
+- Full text: ${abs("/llms-full.txt")}
+- API catalog (RFC 9727): ${abs(API_CATALOG_PATH)}
+
+## A CryoZen instance
+
+${site.name} is self-hosted, so its HTTP API (\`/api/v1\`) runs on the user's own instance, by default at \`http://localhost:7000\`, not on ${site.domain}. To act for a user there:
+
+1. The user, signed in to their instance as an administrator, mints a bearer token: Settings, then Integrations, then add a Claude Agent or Codex Agent connection, or \`POST /api/tokens\`. The raw token is shown once.
+2. They grant the token only the scopes the task needs; new tokens start with chat access alone.
+3. Send it on every request as \`Authorization: Bearer <token>\`.
+
+Agents cannot register themselves or obtain a token on their own: an administrator of the instance issues every API token.
+
+- How to call the API: ${abs(markdownPath("/docs/guides/api-access"))}
+- Every endpoint, scope and error: ${abs(markdownPath("/docs/reference/api"))}
+
+## Contact
+
+${site.contactEmail}
+`;
+}
+
+export function jsonResponse(body: unknown, contentType: string): Response {
+  return new Response(`${JSON.stringify(body, null, 2)}\n`, {
+    headers: { "Content-Type": `${contentType}; charset=utf-8`, "Cache-Control": CACHE, "Access-Control-Allow-Origin": "*" },
+  });
+}
