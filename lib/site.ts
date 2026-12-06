@@ -25,6 +25,8 @@ export const site = {
 } as const;
 
 export const releasesRepoUrl = `https://github.com/${releaseFacts.repos.channel}`;
+/** This website's own source, public. */
+export const siteRepoUrl = `https://github.com/${releaseFacts.repos.site}`;
 export const releasesUrl = `${releasesRepoUrl}/releases`;
 export const latestReleaseUrl = `${releasesUrl}/latest`;
 /**
