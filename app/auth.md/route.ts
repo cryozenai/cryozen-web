@@ -1,6 +1,7 @@
-import { authMd, markdownResponse } from "@/lib/agents";
+import { markdownResponse } from "@/lib/agents";
+import { authMd } from "@/lib/auth-md";
 
-// How agents authenticate (https://workos.com/auth-md): lib/agents.ts.
+// How agents authenticate (https://github.com/workos/auth.md): lib/auth-md.ts.
 export const dynamic = "force-static";
 
 export function GET() {

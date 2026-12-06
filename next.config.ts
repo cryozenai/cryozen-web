@@ -7,12 +7,17 @@ import type { NextConfig } from "next";
  * and streaming payload into the document, so the alternative is a per-request
  * nonce, which requires middleware and turns every page dynamic - trading the
  * static prerendering this site is built on for a guarantee it barely needs.
- * The injection surface here is a marketing site with no user input, no auth,
- * and no cookies. The one piece of third-party content is GitHub release-note
- * markdown on /changelog, which react-markdown escapes rather than renders as
- * HTML and whose URLs it filters, so `javascript:` links never reach the DOM.
+ * The injection surface here is a marketing site with no forms, no login and
+ * no cookies. Two pieces of third-party content reach a page: GitHub
+ * release-note markdown on /changelog, which react-markdown escapes rather than
+ * renders as HTML and whose URLs it filters, so `javascript:` links never reach
+ * the DOM; and on /oauth/authorize, an OAuth client's self-registered name
+ * (rendered as escaped text by React) and redirect URI (lib/oauth.ts refuses
+ * javascript:, data: and similar schemes). The OAuth server is cookieless and
+ * the browser never holds a token for this origin, so a script injected there
+ * would find nothing to steal.
  *
- * Revisit this the moment the site grows a form, a login, or raw HTML
+ * Revisit this the moment the site grows a form, a login session, or raw HTML
  * rendering: at that point nonces are worth the dynamic rendering.
  *
  * `'unsafe-inline'` on style-src is not optional - Tailwind and the decorative
@@ -101,6 +106,17 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
 
   /*
+   * The MCP server, the A2A agent and agent search are the dynamic routes that
+   * read the docs at request time; lib/docs builds their paths at runtime,
+   * which the file tracer cannot follow, so name them here.
+   */
+  outputFileTracingIncludes: {
+    "/mcp": ["./content/docs/**/*.md"],
+    "/a2a": ["./content/docs/**/*.md"],
+    "/.well-known/search": ["./content/docs/**/*.md"],
+  },
+
+  /*
    * Unconditional, so `next dev` serves the same policy as `next start`. That
    * was checked rather than assumed: with this policy in force, the home and
    * changelog pages load in Chrome with an empty console and Fast Refresh
@@ -120,7 +136,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Link",
-            value: `<${twin.replace(/\([^)]*\)/g, "")}>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/markdown", </.well-known/api-catalog>; rel="api-catalog", </auth.md>; rel="help"; type="text/markdown"`,
+            value: `<${twin.replace(/\([^)]*\)/g, "")}>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/markdown", </.well-known/api-catalog>; rel="api-catalog", </auth.md>; rel="help"; type="text/markdown", </.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/json"`,
           },
         ],
       })),

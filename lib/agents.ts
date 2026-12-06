@@ -59,7 +59,8 @@ export interface MarkdownPage {
   body: () => string;
 }
 
-const abs = (path: string) => new URL(path, site.url).href;
+/** A site path as an absolute cryozen.ai URL. */
+export const abs = (path: string) => new URL(path, site.url).href;
 
 /** The twin's URL: the page URL plus .md, and /index.md for the home page. */
 export function markdownPath(path: string): string {
@@ -174,7 +175,18 @@ export function markdownPages(): MarkdownPage[] {
 /** The twin's full text: YAML frontmatter naming the canonical page, then the body. */
 export function renderMarkdown(page: MarkdownPage): string {
   const yaml = (v: string) => JSON.stringify(v);
-  return ["---", `title: ${yaml(page.title)}`, `description: ${yaml(page.description)}`, `url: ${yaml(abs(page.path))}`, "---", "", page.body().trimEnd(), ""].join("\n");
+  return [
+    "---",
+    `title: ${yaml(page.title)}`,
+    `description: ${yaml(page.description)}`,
+    `url: ${yaml(abs(page.path))}`,
+    "agent:",
+    ...Object.entries(AGENT_SEARCH).map(([key, value]) => `  ${key}: ${yaml(value)}`),
+    "---",
+    "",
+    page.body().trimEnd(),
+    "",
+  ].join("\n");
 }
 
 export function findMarkdownPage(path: string): MarkdownPage | undefined {
@@ -206,6 +218,15 @@ export function llmsTxt(): string {
     "## Documentation",
     "",
     ...docs.map(link),
+    "",
+    "## Agents",
+    "",
+    `- [MCP server](${abs(MCP_SERVER_CARD_PATH)}): Read-only Streamable HTTP MCP server at ${abs(MCP_PATH)} to search and read these pages, no authentication`,
+    `- [Agent skills](${abs(AGENT_SKILLS_INDEX_PATH)}): Installing ${site.name}, calling an instance's API, and reading this site`,
+    `- [A2A agent](${abs(A2A_CARD_PATH)}): Agent-to-agent (A2A 1.0 and 0.3) endpoint at ${abs(A2A_PATH)} that searches and reads these pages`,
+    `- [Search](${abs(SEARCH_PATH)}?q=docker): \`GET ${abs(SEARCH_PATH)}?q={query}\` returns the best-matching pages in Markdown`,
+    `- [AI Catalog](${abs(AI_CATALOG_PATH)}): Every agent-facing resource on this site`,
+    `- [auth.md](${abs(AUTH_MD_PATH)}): Optional OAuth and anonymous agent registration here, and API tokens on an instance`,
     "",
     "## Optional",
     "",
@@ -249,10 +270,34 @@ export function textResponse(body: string): Response {
 
 export const API_CATALOG_PATH = "/.well-known/api-catalog";
 export const AUTH_MD_PATH = "/auth.md";
+/*
+ * Built by lib/mcp.ts, lib/agent-skills.ts and lib/ai-catalog.ts; named here so
+ * pages and these documents can link them without importing the MCP server.
+ */
+export const AI_CATALOG_PATH = "/.well-known/ai-catalog.json";
+export const AGENT_SKILLS_INDEX_PATH = "/.well-known/agent-skills/index.json";
+export const MCP_PATH = "/mcp";
+export const MCP_SERVER_CARD_PATH = "/mcp/server-card";
+export const A2A_PATH = "/a2a";
+export const A2A_CARD_PATH = "/.well-known/agent-card.json";
+export const SEARCH_PATH = "/.well-known/search";
 
 /**
- * RFC 9727 API catalog. cryozen.ai itself serves documents, not an API: its
- * one interface is the pages and their Markdown twins. The CryoZen HTTP API
+ * Search for Agents (https://developers.cloudflare.com/ai-search/how-to/search-for-agents/):
+ * advertised in every page's <head> (app/layout.tsx) and every Markdown twin's
+ * front matter, served by app/.well-known/search.
+ */
+export const AGENT_SEARCH = {
+  instructions:
+    "Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown.",
+  endpoint: `${site.url}${SEARCH_PATH}?q={query}`,
+  method: "GET",
+  documentation: `${site.url}/.well-known/agent-skills/cryozen-website/SKILL.md`,
+} as const;
+
+/**
+ * RFC 9727 API catalog. cryozen.ai serves documents, plus three read-only
+ * APIs over them: the MCP server, the A2A agent, and agent search. The CryoZen HTTP API
  * runs on each person's own instance at an address only they know, so it is
  * described (service-doc) rather than given an anchor here.
  */
@@ -266,6 +311,20 @@ export function apiCatalog() {
         "service-doc": [llms, { href: abs(AUTH_MD_PATH), type: "text/markdown" }],
       },
       {
+        anchor: abs(MCP_PATH),
+        "service-desc": [{ href: abs(MCP_SERVER_CARD_PATH), type: "application/mcp-server-card+json" }],
+        "service-doc": [{ href: abs("/.well-known/agent-skills/cryozen-website/SKILL.md"), type: "text/markdown" }],
+      },
+      {
+        anchor: abs(A2A_PATH),
+        "service-desc": [{ href: abs(A2A_CARD_PATH), type: "application/json" }],
+        "service-doc": [{ href: abs("/.well-known/agent-skills/cryozen-website/SKILL.md"), type: "text/markdown" }],
+      },
+      {
+        anchor: abs(SEARCH_PATH),
+        "service-doc": [{ href: abs("/.well-known/agent-skills/cryozen-website/SKILL.md"), type: "text/markdown" }],
+      },
+      {
         // Every /api/v1 endpoint of a self-hosted instance, documented here.
         anchor: abs("/docs/reference/api"),
         "service-desc": [{ href: abs(markdownPath("/docs/reference/api")), type: "text/markdown" }],
@@ -275,20 +334,12 @@ export function apiCatalog() {
   };
 }
 
-export function authMd(): string {
-  return `# ${site.name} auth.md
-
-## This website
-
-No authentication is needed to read ${site.url}. It has no accounts, logins or API keys; every page and its Markdown version (page URL plus \`.md\`) is public and read-only. Content Signals: \`${CONTENT_SIGNAL}\`.
-
-- Reading guide: ${abs("/llms.txt")}
-- Full text: ${abs("/llms-full.txt")}
-- API catalog (RFC 9727): ${abs(API_CATALOG_PATH)}
-
-## A CryoZen instance
-
-${site.name} is self-hosted, so its HTTP API (\`/api/v1\`) runs on the user's own instance, by default at \`http://localhost:7000\`, not on ${site.domain}. To act for a user there:
+/**
+ * How an agent gets to act on a user's own instance: shared by auth.md and the
+ * cryozen-api agent skill, so the two never disagree.
+ */
+export function instanceApiAccess(): string {
+  return `${site.name} is self-hosted, so its HTTP API (\`/api/v1\`) runs on the user's own instance, by default at \`http://localhost:7000\`, not on ${site.domain}. To act for a user there:
 
 1. The user, signed in to their instance as an administrator, mints a bearer token: Settings, then Integrations, then add a Claude Agent or Codex Agent connection, or \`POST /api/tokens\`. The raw token is shown once.
 2. They grant the token only the scopes the task needs; new tokens start with chat access alone.
@@ -297,16 +348,19 @@ ${site.name} is self-hosted, so its HTTP API (\`/api/v1\`) runs on the user's ow
 Agents cannot register themselves or obtain a token on their own: an administrator of the instance issues every API token.
 
 - How to call the API: ${abs(markdownPath("/docs/guides/api-access"))}
-- Every endpoint, scope and error: ${abs(markdownPath("/docs/reference/api"))}
-
-## Contact
-
-${site.contactEmail}
-`;
+- Every endpoint, scope and error: ${abs(markdownPath("/docs/reference/api"))}`;
 }
 
+/** A public discovery document: readable from any origin, cached like the twins. */
 export function jsonResponse(body: unknown, contentType: string): Response {
   return new Response(`${JSON.stringify(body, null, 2)}\n`, {
-    headers: { "Content-Type": `${contentType}; charset=utf-8`, "Cache-Control": CACHE, "Access-Control-Allow-Origin": "*" },
+    headers: {
+      "Content-Type": `${contentType}; charset=utf-8`,
+      "Cache-Control": CACHE,
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET",
+      "Access-Control-Allow-Headers": "Content-Type, If-None-Match",
+      "Access-Control-Expose-Headers": "ETag",
+    },
   });
 }
