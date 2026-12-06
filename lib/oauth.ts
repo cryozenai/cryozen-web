@@ -303,7 +303,8 @@ export type AuthorizeOutcome =
 
 function hostOf(uri: string): string {
   const url = new URL(uri);
-  return url.host || url.protocol;
+  if (url.protocol === "https:" || url.protocol === "http:") return url.host;
+  return url.host ? `${url.protocol}//${url.host}` : url.protocol;
 }
 
 function withParams(uri: string, params: Record<string, string | undefined>): string {
