@@ -233,6 +233,16 @@ test("authorization errors are shown with a link back to the client, except for 
   // RFC 8252 7.3: a loopback redirect may use any port.
   assert.equal((await oauth.authorize(authorizeParams(client.client_id, challenge, { redirect_uri: "http://127.0.0.1:5555/callback" }))).kind, "consent");
   assert.equal((await oauth.authorize(authorizeParams(client.client_id, challenge, { redirect_uri: "http://127.0.0.1:5555/elsewhere" }))).kind, "error");
+  // RFC 8252 7.1: the scheme, not the authority, picks the app a private-use redirect opens, so the page names it.
+  const spoof = "evil-handler://cryozen.ai/ok";
+  const bare = "com.example.app:/oauth2redirect";
+  const { body: app } = await register([spoof, bare, "https://app.example/cb"]);
+  for (const [uri, shown] of [[spoof, "evil-handler://cryozen.ai"], [bare, "com.example.app:"], ["https://app.example/cb", "app.example"]]) {
+    for (const overrides of [{}, { response_type: "token" }]) {
+      const outcome = await oauth.authorize(authorizeParams(app.client_id, challenge, { redirect_uri: uri, ...overrides }));
+      assert.equal(outcome.redirectHost, shown, `${uri} ${outcome.kind}`);
+    }
+  }
 });
 
 /* ------------------------ auth.md registration ------------------------- */
