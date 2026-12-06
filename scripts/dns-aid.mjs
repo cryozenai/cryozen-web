@@ -18,9 +18,10 @@
  * the MCP server and A2A agent. Cloudflare is the registrar, so turning DNSSEC
  * on also publishes the DS record at the parent.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const ZONE = "cryozen.ai";
 const SVC = { priority: 1, target: `${ZONE}.`, value: 'alpn="h2" port="443"' };
@@ -114,7 +115,7 @@ async function check() {
   if (!ok) process.exitCode = 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const mode = process.argv[2];
   const run = mode === "--check" ? check() : planOrApply(mode === "--apply");
   run.catch((error) => {

@@ -158,6 +158,7 @@ test("dynamic registration accepts public clients with safe redirect URIs", asyn
     [[], {}, "invalid_redirect_uri"],
     [[LOOPBACK], { token_endpoint_auth_method: "client_secret_basic" }, "invalid_client_metadata"],
     [[LOOPBACK], { grant_types: ["client_credentials"] }, "invalid_client_metadata"],
+    [Array.from({ length: 4 }, (_, i) => `https://app.example/${String(i).repeat(1500)}`), {}, "invalid_client_metadata"],
   ]) {
     const { status, body } = await register(uris, extra);
     assert.equal(status, 400, `${uris} ${JSON.stringify(extra)}`);
@@ -203,7 +204,7 @@ test("the authorization code flow issues a token only to the right client with t
   assert.equal(mcp.status, 200);
 });
 
-test("authorization errors go back to the client, except for an unknown client or redirect URI", async () => {
+test("authorization errors are shown with a link back to the client, except for an unknown client or redirect URI", async () => {
   const { body: client } = await register([LOOPBACK, "https://app.example/cb"]);
   const { challenge } = pkce();
   for (const [overrides, error] of [
@@ -215,9 +216,13 @@ test("authorization errors go back to the client, except for an unknown client o
   ]) {
     const outcome = await oauth.authorize(authorizeParams(client.client_id, challenge, overrides));
     assert.equal(outcome.kind, "redirect-error", JSON.stringify(overrides));
-    const location = new URL(outcome.location);
+    assert.equal(outcome.redirectHost, "127.0.0.1:33418");
+    const location = new URL(outcome.returnUrl);
+    assert.equal(location.origin + location.pathname, LOOPBACK);
     assert.equal(location.searchParams.get("error"), error);
+    assert.equal(location.searchParams.get("error_description"), outcome.description);
     assert.equal(location.searchParams.get("state"), "xyz");
+    assert.equal(location.searchParams.get("iss"), SITE);
   }
   assert.equal((await oauth.authorize(authorizeParams("bogus", challenge))).kind, "error");
   assert.equal((await oauth.authorize(authorizeParams(client.client_id, challenge, { redirect_uri: "https://evil.example/cb" }))).kind, "error");
@@ -253,6 +258,10 @@ test("anonymous registration exchanges for an access token; other methods are re
   assert.equal((await swapped.json()).error, "invalid_grant");
   const unsupported = await postForm("/oauth/token", { grant_type: "client_credentials" });
   assert.equal((await unsupported.json()).error, "unsupported_grant_type");
+  // RFC 6749 3.2: the token endpoint takes form-encoded bodies only.
+  const json = await postJson(tokenRoute.POST, "/oauth/token", { grant_type: JWT_BEARER, assertion: id.identity_assertion });
+  assert.equal(json.status, 400);
+  assert.equal((await json.json()).error, "invalid_request");
 });
 
 test("auth.md follows the profile and names the endpoints it serves", () => {
@@ -369,7 +378,7 @@ test("agent search answers in Markdown, and refuses bad queries with an error st
   assert.match(body, /^# Search results for: "docker compose"\n/);
   assert.equal((body.match(/^## \d+\. /gm) ?? []).length, 2);
   assert.match(await (await search("?q=zzqxv")).text(), /^# Search results for: "zzqxv"\n\nNo page/);
-  for (const q of ["", "?q=", "?q=docker&limit=0", "?q=docker&limit=x", "?q=!"]) assert.equal((await search(q)).status, 400, q);
+  for (const q of ["", "?q=", "?query=docker", "?q=docker&limit=0", "?q=docker&limit=x", "?q=!"]) assert.equal((await search(q)).status, 400, q);
 });
 
 test("every Markdown twin advertises agent search in its front matter", () => {

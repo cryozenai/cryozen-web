@@ -221,6 +221,9 @@ export function isAcceptableRedirectUri(value: unknown): value is string {
   return /^[a-z][a-z0-9+.-]*:$/.test(url.protocol) && !FORBIDDEN_SCHEMES.has(url.protocol);
 }
 
+/** The longest client_id verifyClient accepts, and so the longest registerClient may issue. */
+const MAX_CLIENT_ID_LENGTH = 8000;
+
 export interface RegisteredClient {
   clientId: string;
   clientName: string;
@@ -252,6 +255,9 @@ export async function registerClient(body: unknown) {
   }
   const clientName = typeof meta.client_name === "string" && meta.client_name.trim() ? meta.client_name.trim().slice(0, 100) : "An unnamed client";
   const clientId = await sign("oauth-client+jwt", { client_name: clientName, redirect_uris: redirectUris }, ISSUER, null);
+  if (clientId.length > MAX_CLIENT_ID_LENGTH) {
+    throw new OAuthError("invalid_client_metadata", "The registration is too large: shorten or remove some redirect_uris.");
+  }
   return {
     client_id: clientId,
     client_id_issued_at: Math.floor(Date.now() / 1000),
@@ -266,7 +272,7 @@ export async function registerClient(body: unknown) {
 }
 
 export async function verifyClient(clientId: unknown): Promise<RegisteredClient | null> {
-  if (typeof clientId !== "string" || clientId.length > 8000) return null;
+  if (typeof clientId !== "string" || clientId.length > MAX_CLIENT_ID_LENGTH) return null;
   const claims = await verify("oauth-client+jwt", clientId, ISSUER);
   if (!claims || !Array.isArray(claims.redirect_uris) || typeof claims.client_name !== "string") return null;
   return { clientId, clientName: claims.client_name, redirectUris: claims.redirect_uris as string[] };
@@ -290,10 +296,15 @@ export function redirectUriMatches(registered: string, requested: string): boole
 export type AuthorizeOutcome =
   /** Show the visitor an error page; never redirect (unknown client or redirect URI). */
   | { kind: "error"; message: string }
-  /** Send the error back to the client's redirect URI. */
-  | { kind: "redirect-error"; location: string }
+  /** Show the error, and let the visitor return it to the client's redirect URI. */
+  | { kind: "redirect-error"; description: string; redirectHost: string; returnUrl: string }
   /** Ask the visitor to continue to the client, or cancel. */
   | { kind: "consent"; client: RegisteredClient; redirectHost: string; continueUrl: string; cancelUrl: string };
+
+function hostOf(uri: string): string {
+  const url = new URL(uri);
+  return url.host || url.protocol;
+}
 
 function withParams(uri: string, params: Record<string, string | undefined>): string {
   const url = new URL(uri);
@@ -313,7 +324,9 @@ export async function authorize(params: URLSearchParams): Promise<AuthorizeOutco
   const state = params.get("state") ?? undefined;
   const fail = (error: string, description: string): AuthorizeOutcome => ({
     kind: "redirect-error",
-    location: withParams(redirectUri, { error, error_description: description, state, iss: ISSUER }),
+    description,
+    redirectHost: hostOf(redirectUri),
+    returnUrl: withParams(redirectUri, { error, error_description: description, state, iss: ISSUER }),
   });
   if (params.get("response_type") !== "code") return fail("unsupported_response_type", "Only response_type=code is supported.");
   const challenge = params.get("code_challenge");
@@ -333,7 +346,7 @@ export async function authorize(params: URLSearchParams): Promise<AuthorizeOutco
   return {
     kind: "consent",
     client,
-    redirectHost: new URL(redirectUri).host || new URL(redirectUri).protocol,
+    redirectHost: hostOf(redirectUri),
     continueUrl: withParams(redirectUri, { code, state, iss: ISSUER }),
     cancelUrl: withParams(redirectUri, { error: "access_denied", error_description: "The request was cancelled.", state, iss: ISSUER }),
   };
@@ -460,13 +473,11 @@ export function preflight(): Response {
   return new Response(null, { status: 204, headers: OAUTH_CORS });
 }
 
-/** A form-encoded body (RFC 6749 requires it at the token endpoint); JSON is accepted too. */
+/** The token endpoint's body, which RFC 6749 3.2 requires to be form-encoded. */
 export async function readForm(request: Request): Promise<URLSearchParams> {
-  const type = request.headers.get("content-type") ?? "";
-  if (type.includes("application/json")) {
-    const body: unknown = await request.json().catch(() => null);
-    if (typeof body !== "object" || body === null) throw new OAuthError("invalid_request", "Malformed JSON body.");
-    return new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v)]));
+  const type = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (type !== "application/x-www-form-urlencoded") {
+    throw new OAuthError("invalid_request", "The body must be application/x-www-form-urlencoded.");
   }
   return new URLSearchParams(await request.text());
 }
