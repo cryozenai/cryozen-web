@@ -120,7 +120,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Link",
-            value: `<${twin.replace(/\([^)]*\)/g, "")}>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/markdown"`,
+            value: `<${twin.replace(/\([^)]*\)/g, "")}>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/markdown", </.well-known/api-catalog>; rel="api-catalog", </auth.md>; rel="help"; type="text/markdown"`,
           },
         ],
       })),
