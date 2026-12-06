@@ -75,6 +75,28 @@ const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "on" },
 ];
 
+/** An Accept header naming text/markdown anywhere, e.g. "text/markdown, text/html;q=0.9". */
+const ACCEPTS_MARKDOWN = { type: "header" as const, key: "accept", value: ".*text/markdown.*" };
+
+/*
+ * The pages with a Markdown twin (lib/agents.ts markdownPages), as patterns:
+ * the page, its .md URL, and where the twin is served. Unknown slugs reach the
+ * /md route and get a Markdown 404 listing the real pages.
+ */
+const SLUG = "[a-z0-9-]+";
+const MARKDOWN_PAGES = [
+  { page: "/", twin: "/index.md", target: "/md" },
+  { page: "/features", twin: "/features.md", target: "/md/features" },
+  { page: `/features/:surface(${SLUG})`, twin: `/features/:surface(${SLUG}).md`, target: "/md/features/:surface" },
+  { page: "/pricing", twin: "/pricing.md", target: "/md/pricing" },
+  { page: "/docs", twin: "/docs.md", target: "/md/docs" },
+  {
+    page: `/docs/:section(${SLUG})/:doc(${SLUG})`,
+    twin: `/docs/:section(${SLUG})/:doc(${SLUG}).md`,
+    target: "/md/docs/:section/:doc",
+  },
+];
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
 
@@ -89,7 +111,39 @@ const nextConfig: NextConfig = {
    * these headers behind NODE_ENV rather than loosening production.
    */
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // HTML pages name their Markdown twin and the reading guide for agents.
+      ...MARKDOWN_PAGES.map(({ page, twin }) => ({
+        source: page,
+        missing: [ACCEPTS_MARKDOWN],
+        headers: [
+          {
+            key: "Link",
+            value: `<${twin.replace(/\([^)]*\)/g, "")}>; rel="alternate"; type="text/markdown", </llms.txt>; rel="describedby"; type="text/markdown"`,
+          },
+        ],
+      })),
+      // The twins' internal address is not a page of its own.
+      { source: "/md/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
+    ];
+  },
+
+  /*
+   * Markdown for agents (lib/agents.ts). beforeFiles, so they run before the
+   * filesystem and the pages: a page URL plus .md, or a page URL whose Accept
+   * header names text/markdown, is served the twin under /md. Browsers never
+   * send text/markdown, so they always get the page.
+   */
+  async rewrites() {
+    return {
+      beforeFiles: MARKDOWN_PAGES.flatMap(({ page, twin, target }) => [
+        { source: twin, destination: target },
+        { source: page, destination: target, has: [ACCEPTS_MARKDOWN] },
+      ]),
+      afterFiles: [],
+      fallback: [],
+    };
   },
 };
 
